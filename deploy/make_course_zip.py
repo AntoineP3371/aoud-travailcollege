@@ -4,7 +4,7 @@
 Usage :
   make_course_zip.py cours.json SORTIE.zip [--pages p1.jpg p2.jpg ...] [--pdf exercices.pdf] [--corriges c1.jpg c2.jpg ...] [--merge]
 
-Avec --merge : le zip AJOUTE seulement les pages données (--pages) au cours existant de même clé
+Avec --merge : le zip AJOUTE seulement les pages (--pages) et leurs corrigés (--corriges, dans l'ordre, rangés à la suite des pages existantes) au cours existant de même clé
 (rien d'autre n'est modifié). cours.json n'a alors besoin que de course.key.
 
 cours.json :
@@ -42,11 +42,14 @@ def main():
         if not re.fullmatch(r"[a-z0-9]{1,24}", k) or not (groups["pages"] or add):
             sys.exit("--merge : il faut course.key valide et au moins une page (--pages) ou des cartes.")
         names = [os.path.basename(f) for f in groups["pages"]]
+        cn = [os.path.basename(f) for f in groups["corriges"]]
+        if len(cn) > len(names):
+            sys.exit("--merge : plus de corrigés que de pages ajoutées.")
         with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
-            z.writestr("cours.json", json.dumps({"format": 1, "merge": True, "course": dict({"key": k, "cards": add}, **({"label": meta["course"]["label"]} if meta["course"].get("label") else {})), "pages": names}, ensure_ascii=False))
-            for f in groups["pages"]:
+            z.writestr("cours.json", json.dumps({"format": 1, "merge": True, "course": dict({"key": k, "cards": add}, **({"label": meta["course"]["label"]} if meta["course"].get("label") else {})), "pages": names, "corriges": cn}, ensure_ascii=False))
+            for f in groups["pages"] + groups["corriges"]:
                 z.write(f, os.path.basename(f))
-        print(f"{out} : ajout de {len(names)} page(s) et {len(add)} carte(s) au cours « {k} »")
+        print(f"{out} : ajout de {len(names)} page(s), {len(cn)} corrigé(s) et {len(add)} carte(s) au cours « {k} »")
         return
     c, s = meta["course"], meta["subject"]
     for k in (c["key"], s["key"]):

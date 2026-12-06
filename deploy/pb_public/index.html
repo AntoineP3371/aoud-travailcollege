@@ -320,7 +320,7 @@ h1 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 46px; 
       <path d="M6 66 C 80 58, 190 72, 292 62" fill="none" stroke-width="5" stroke-linecap="round" class="lg-c"/>
       <text x="4" y="88" font-family="'Atkinson Hyperlegible', system-ui, sans-serif" font-weight="700" font-size="15" letter-spacing="7" textLength="98" lengthAdjust="spacing" class="lg-d">GIANNI</text>
     </svg>
-    <div class="brandr"><span class="ver" title="Version">v7.8</span><div class="brandbtns"><button type="button" class="sync" id="som-open" hidden>Sommaire</button><a class="sync" id="defis-open" href="defis/" hidden aria-label="Défis de l'équipage"><svg viewBox="0 0 64 64" aria-hidden="true" style="width:18px;height:18px;flex:none;margin-right:6px"><circle cx="32" cy="32" r="16" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="32" cy="32" r="5" fill="currentColor"/><g stroke="currentColor" stroke-width="5" stroke-linecap="round"><path d="M32 4v12M32 48v12M4 32h12M48 32h12M12 12l8 8M44 44l8 8M52 12l-8 8M20 44l-8 8"/></g></svg>Défis</a><button type="button" class="sync" id="hub-open" hidden>Espace parent</button><button type="button" class="sync" id="sync" hidden></button></div></div>
+    <div class="brandr"><span class="ver" title="Version">v7.9</span><div class="brandbtns"><button type="button" class="sync" id="som-open" hidden>Sommaire</button><a class="sync" id="defis-open" href="defis/" hidden aria-label="Défis de l'équipage"><svg viewBox="0 0 64 64" aria-hidden="true" style="width:18px;height:18px;flex:none;margin-right:6px"><circle cx="32" cy="32" r="16" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="32" cy="32" r="5" fill="currentColor"/><g stroke="currentColor" stroke-width="5" stroke-linecap="round"><path d="M32 4v12M32 48v12M4 32h12M48 32h12M12 12l8 8M44 44l8 8M52 12l-8 8M20 44l-8 8"/></g></svg>Défis</a><button type="button" class="sync" id="hub-open" hidden>Espace parent</button><button type="button" class="sync" id="sync" hidden></button></div></div>
   </div>
   <section id="som" hidden aria-label="Sommaire">
     <h1>Sommaire</h1>
@@ -2258,7 +2258,7 @@ function apiForm(method, path, form) {
 }
 function edImport(file) {
   var T = net.parentToken; if (!T || !file) return;
-  var meta, files, key, existing, merged = false, addC = [], addN = 0;
+  var meta, files, key, existing, merged = false, addC = [], addN = 0, basePages = 0;
   edMsg("Lecture du fichier…");
   file.arrayBuffer().then(zipRead).then(function (f) {
     files = f;
@@ -2272,10 +2272,11 @@ function edImport(file) {
       addC.forEach(function (x, i) {
         if (!x || !x.q || !x.e || !Array.isArray(x.o) || x.o.length !== 4 || x.o.some(function (o) { return !o; })) throw new Error("Carte " + (i + 1) + " invalide.");
       });
-      (meta.pages || []).forEach(function (n) { if (!f[n]) throw new Error("Fichier manquant dans le zip : " + n); });
+      (meta.pages || []).concat(meta.corriges || []).forEach(function (n) { if (!f[n]) throw new Error("Fichier manquant dans le zip : " + n); });
+      if ((meta.corriges || []).length > (meta.pages || []).length) throw new Error("Plus de corrigés que de pages ajoutées.");
       existing = SUBJECTS[key] && SUBJECTS[key].id ? SUBJECTS[key] : null;
       if (!existing) throw new Error("Le cours « " + key + " » n'existe pas : impossible d'y ajouter des pages.");
-      edMsg("Ajout au cours…");
+      basePages = (existing.pages || []).length; edMsg("Ajout au cours…");
       var fm = new FormData();
       (meta.pages || []).forEach(function (n) { fm.append("pages+", new Blob([files[n]], { type: mimeOf(n) }), n); });
       var have = {}; (existing.cards || []).forEach(function (x) { have[x.q] = 1; });
@@ -2309,22 +2310,22 @@ function edImport(file) {
     edMsg("Envoi du cours…");
     return existing ? apiForm("PATCH", "/api/collections/courses/records/" + existing.id, fd) : apiForm("POST", "/api/collections/courses/records", fd);
   }).then(function () {
-    var list = merged ? [] : (meta.corriges || []), chain = Promise.resolve();
+    var list = meta.corriges || [], off = merged ? basePages : 0, chain = Promise.resolve();
     list.forEach(function (n, i) {
       chain = chain.then(function () {
         edMsg("Corrigé " + (i + 1) + "/" + list.length + "…");
-        return api("GET", "/api/collections/corriges/records?perPage=5&filter=" + q('sub="' + key + '" && page=' + (i + 1)), undefined, T);
+        return api("GET", "/api/collections/corriges/records?perPage=5&filter=" + q('sub="' + key + '" && page=' + (off + i + 1)), undefined, T);
       }).then(function (d) {
         return Promise.all((d.items || []).map(function (o) { return api("DELETE", "/api/collections/corriges/records/" + o.id, undefined, T); }));
       }).then(function () {
-        var fd = new FormData(); fd.append("sub", key); fd.append("page", String(i + 1));
+        var fd = new FormData(); fd.append("sub", key); fd.append("page", String(off + i + 1));
         fd.append("img", new Blob([files[n]], { type: mimeOf(n) }), n);
         return apiForm("POST", "/api/collections/corriges/records", fd);
       });
     });
     return chain;
   }).then(function () { return reloadCatalog(); }).then(function () {
-    var wasOpen = !$("#ed").hidden; setSubject(key); if (wasOpen) openEditor(); edMsg(merged ? "Ajout effectué au cours « " + (existing.label || key) + " » (pages : " + (meta.pages || []).length + ", cartes : " + addN + ")." : "Cours importé : " + (meta.course.label || key) + ".");
+    var wasOpen = !$("#ed").hidden; setSubject(key); if (wasOpen) openEditor(); edMsg(merged ? "Ajout effectué au cours « " + (existing.label || key) + " » (pages : " + (meta.pages || []).length + ", corrigés : " + (meta.corriges || []).length + ", cartes : " + addN + ")." : "Cours importé : " + (meta.course.label || key) + ".");
   }, function (er) {
     if (er && (er.status === 401 || er.status === 403)) { net.parentToken = ""; refreshEdit(); edMsg("Session parent expirée : ferme l'éditeur et saisis de nouveau le code."); }
     else edMsg(er && er.message && !/^http|^zip/.test(er.message) ? er.message : "Échec de l'import (fichier ou serveur).");
