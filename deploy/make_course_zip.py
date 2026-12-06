@@ -43,7 +43,7 @@ def main():
             sys.exit("--merge : il faut course.key valide et au moins une page (--pages) ou des cartes.")
         names = [os.path.basename(f) for f in groups["pages"]]
         with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
-            z.writestr("cours.json", json.dumps({"format": 1, "merge": True, "course": {"key": k, "cards": add}, "pages": names}, ensure_ascii=False))
+            z.writestr("cours.json", json.dumps({"format": 1, "merge": True, "course": dict({"key": k, "cards": add}, **({"label": meta["course"]["label"]} if meta["course"].get("label") else {})), "pages": names}, ensure_ascii=False))
             for f in groups["pages"]:
                 z.write(f, os.path.basename(f))
         print(f"{out} : ajout de {len(names)} page(s) et {len(add)} carte(s) au cours « {k} »")
