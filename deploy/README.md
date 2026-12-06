@@ -357,4 +357,4 @@ Huit jeux, regroupés sous « Écrire et raisonner » sur l'accueil (vignette �
 ## Supprimer un cours / ajouter des pages à un cours
 
 - **Supprimer** : Espace parent → ouvrir le cours → « ✎ Modifier ce cours » → tout en bas « 🗑 Supprimer ce cours… » (confirmation demandée). Le cours, ses corrigés et sa feuille sont supprimés ; réservé au parent.
-- **Ajouter des pages sans toucher au reste** : `make_course_zip.py cours.json SORTIE.zip --merge --pages p1.jpg` (`cours.json` = `{"course":{"key":"grandeurs"}}`). L'import du zip ajoute les pages au cours de même clé (cartes, titre, corrigés inchangés). Sans `merge`, un zip de cours remplace le cours existant.
+- **Ajouter des pages sans toucher au reste** : `make_course_zip.py cours.json SORTIE.zip --merge --pages p1.jpg` (`cours.json` = `{"course":{"key":"grandeurs"}}`). L'import du zip ajoute les pages au cours de même clé (cartes, titre, corrigés inchangés). Le même zip peut aussi **ajouter des cartes** : `{"course":{"key":"origines","cards":[...]}}` avec `--merge` (pages facultatives ; une carte dont la question existe déjà est ignorée). Sans `merge`, un zip de cours remplace le cours existant.

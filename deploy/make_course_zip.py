@@ -35,14 +35,18 @@ def main():
     meta = json.load(open(src, encoding="utf-8"))
     if merge:
         k = meta["course"]["key"]
-        if not re.fullmatch(r"[a-z0-9]{1,24}", k) or not groups["pages"]:
-            sys.exit("--merge : il faut course.key valide et au moins une page (--pages).")
+        add = meta["course"].get("cards", [])
+        for i, x in enumerate(add, 1):
+            if not (x.get("q") and x.get("e") and len(x.get("o", [])) == 4 and all(x["o"])):
+                sys.exit(f"Carte {i} invalide (question, 4 réponses, explication)")
+        if not re.fullmatch(r"[a-z0-9]{1,24}", k) or not (groups["pages"] or add):
+            sys.exit("--merge : il faut course.key valide et au moins une page (--pages) ou des cartes.")
         names = [os.path.basename(f) for f in groups["pages"]]
         with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
-            z.writestr("cours.json", json.dumps({"format": 1, "merge": True, "course": {"key": k}, "pages": names}, ensure_ascii=False))
+            z.writestr("cours.json", json.dumps({"format": 1, "merge": True, "course": {"key": k, "cards": add}, "pages": names}, ensure_ascii=False))
             for f in groups["pages"]:
                 z.write(f, os.path.basename(f))
-        print(f"{out} : ajout de {len(names)} page(s) au cours « {k} »")
+        print(f"{out} : ajout de {len(names)} page(s) et {len(add)} carte(s) au cours « {k} »")
         return
     c, s = meta["course"], meta["subject"]
     for k in (c["key"], s["key"]):

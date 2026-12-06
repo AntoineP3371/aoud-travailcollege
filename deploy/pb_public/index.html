@@ -2258,7 +2258,7 @@ function apiForm(method, path, form) {
 }
 function edImport(file) {
   var T = net.parentToken; if (!T || !file) return;
-  var meta, files, key, existing, merged = false;
+  var meta, files, key, existing, merged = false, addC = [], addN = 0;
   edMsg("Lecture du fichier…");
   file.arrayBuffer().then(zipRead).then(function (f) {
     files = f;
@@ -2267,13 +2267,20 @@ function edImport(file) {
     var c = meta.course || {}, s = meta.subject || {};
     key = c.key;
     if (meta.merge) {   /* mode « ajout » : seules les pages sont ajoutées au cours existant, rien d'autre n'est modifié */
-      if (!/^[a-z0-9]{1,24}$/.test(key || "") || !(meta.pages || []).length) throw new Error("Fichier de cours invalide.");
+      addC = Array.isArray(c.cards) ? c.cards : [];
+      if (!/^[a-z0-9]{1,24}$/.test(key || "") || !((meta.pages || []).length || addC.length)) throw new Error("Fichier de cours invalide.");
+      addC.forEach(function (x, i) {
+        if (!x || !x.q || !x.e || !Array.isArray(x.o) || x.o.length !== 4 || x.o.some(function (o) { return !o; })) throw new Error("Carte " + (i + 1) + " invalide.");
+      });
       (meta.pages || []).forEach(function (n) { if (!f[n]) throw new Error("Fichier manquant dans le zip : " + n); });
       existing = SUBJECTS[key] && SUBJECTS[key].id ? SUBJECTS[key] : null;
       if (!existing) throw new Error("Le cours « " + key + " » n'existe pas : impossible d'y ajouter des pages.");
-      edMsg("Ajout des pages…");
+      edMsg("Ajout au cours…");
       var fm = new FormData();
-      meta.pages.forEach(function (n) { fm.append("pages+", new Blob([files[n]], { type: mimeOf(n) }), n); });
+      (meta.pages || []).forEach(function (n) { fm.append("pages+", new Blob([files[n]], { type: mimeOf(n) }), n); });
+      var have = {}; (existing.cards || []).forEach(function (x) { have[x.q] = 1; });
+      var fresh = addC.filter(function (x) { return !have[x.q]; });
+      addN = fresh.length; if (fresh.length) fm.append("cards", JSON.stringify((existing.cards || []).concat(fresh)));
       return apiForm("PATCH", "/api/collections/courses/records/" + existing.id, fm).then(function () { merged = true; });
     }
     if (!/^[a-z0-9]{1,24}$/.test(key || "") || !/^[a-z0-9]{1,24}$/.test(s.key || "") || !Array.isArray(c.cards)) throw new Error("Fichier de cours invalide.");
@@ -2317,7 +2324,7 @@ function edImport(file) {
     });
     return chain;
   }).then(function () { return reloadCatalog(); }).then(function () {
-    var wasOpen = !$("#ed").hidden; setSubject(key); if (wasOpen) openEditor(); edMsg(merged ? "Pages ajoutées au cours « " + (existing.label || key) + " »." : "Cours importé : " + (meta.course.label || key) + ".");
+    var wasOpen = !$("#ed").hidden; setSubject(key); if (wasOpen) openEditor(); edMsg(merged ? "Ajout effectué au cours « " + (existing.label || key) + " » (pages : " + (meta.pages || []).length + ", cartes : " + addN + ")." : "Cours importé : " + (meta.course.label || key) + ".");
   }, function (er) {
     if (er && (er.status === 401 || er.status === 403)) { net.parentToken = ""; refreshEdit(); edMsg("Session parent expirée : ferme l'éditeur et saisis de nouveau le code."); }
     else edMsg(er && er.message && !/^http|^zip/.test(er.message) ? er.message : "Échec de l'import (fichier ou serveur).");
