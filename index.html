@@ -2268,7 +2268,7 @@ function edImport(file) {
     key = c.key;
     if (meta.merge) {   /* mode « ajout » : seules les pages sont ajoutées au cours existant, rien d'autre n'est modifié */
       addC = Array.isArray(c.cards) ? c.cards : [];
-      if (!/^[a-z0-9]{1,24}$/.test(key || "") || !((meta.pages || []).length || addC.length)) throw new Error("Fichier de cours invalide.");
+      if (!/^[a-z0-9]{1,24}$/.test(key || "") || !((meta.pages || []).length || addC.length || (meta.dedupe_pages || []).length)) throw new Error("Fichier de cours invalide.");
       addC.forEach(function (x, i) {
         if (!x || !x.q || !x.e || !Array.isArray(x.o) || x.o.length !== 4 || x.o.some(function (o) { return !o; })) throw new Error("Carte " + (i + 1) + " invalide.");
       });
@@ -2279,6 +2279,15 @@ function edImport(file) {
       var nz = function (x) { return x.replace(/\.[^.]+$/, "").replace(/[^a-z0-9]/gi, "").toLowerCase(); };
       (meta.remove_pages || []).forEach(function (nm) {   /* retire une page existante (nom d'origine du fichier) */
         (existing.pages || []).forEach(function (sn, i) { sn = sn.replace(/^.*\//, ""); if (rmIdx.indexOf(i) < 0 && nz(sn.replace(/_[A-Za-z0-9]{10}(\.[^.]+)$/, "$1")) === nz(nm)) rmIdx.push(i); });
+      });
+      (meta.dedupe_pages || []).forEach(function (nm) {   /* garde la première copie d'une page, retire les suivantes (le travail déjà fait sur la première est conservé) */
+        var seen = false;
+        (existing.pages || []).forEach(function (sn, i) {
+          sn = sn.replace(/^.*\//, "");
+          if (nz(sn.replace(/_[A-Za-z0-9]{10}(\.[^.]+)$/, "$1")) !== nz(nm)) return;
+          if (seen && rmIdx.indexOf(i) < 0) rmIdx.push(i);
+          seen = true;
+        });
       });
       basePages = (existing.pages || []).length - rmIdx.length; edMsg("Ajout au cours…");
       var fm = new FormData();

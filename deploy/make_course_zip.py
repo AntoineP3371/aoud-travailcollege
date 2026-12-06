@@ -22,11 +22,11 @@ def main():
     if len(a) < 2:
         sys.exit(__doc__)
     src, out = a[0], a[1]
-    groups, cur, merge = {"pages": [], "pdf": [], "corriges": [], "remove": []}, None, False
+    groups, cur, merge = {"pages": [], "pdf": [], "corriges": [], "remove": [], "dedupe": []}, None, False
     for x in a[2:]:
         if x == "--merge":
             merge = True
-        elif x in ("--pages", "--pdf", "--corriges", "--remove"):
+        elif x in ("--pages", "--pdf", "--corriges", "--remove", "--dedupe"):
             cur = x[2:]
         elif cur:
             groups[cur].append(x)
@@ -39,14 +39,14 @@ def main():
         for i, x in enumerate(add, 1):
             if not (x.get("q") and x.get("e") and len(x.get("o", [])) == 4 and all(x["o"])):
                 sys.exit(f"Carte {i} invalide (question, 4 réponses, explication)")
-        if not re.fullmatch(r"[a-z0-9]{1,24}", k) or not (groups["pages"] or add or groups["remove"]):
+        if not re.fullmatch(r"[a-z0-9]{1,24}", k) or not (groups["pages"] or add or groups["remove"] or groups["dedupe"]):
             sys.exit("--merge : il faut course.key valide et au moins une page (--pages) ou des cartes.")
         names = [os.path.basename(f) for f in groups["pages"]]
         cn = [os.path.basename(f) for f in groups["corriges"]]
         if len(cn) > len(names):
             sys.exit("--merge : plus de corrigés que de pages ajoutées.")
         with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
-            z.writestr("cours.json", json.dumps({"format": 1, "merge": True, "course": dict({"key": k, "cards": add}, **({"label": meta["course"]["label"]} if meta["course"].get("label") else {})), "pages": names, "corriges": cn, "remove_pages": groups["remove"]}, ensure_ascii=False))
+            z.writestr("cours.json", json.dumps({"format": 1, "merge": True, "course": dict({"key": k, "cards": add}, **({"label": meta["course"]["label"]} if meta["course"].get("label") else {})), "pages": names, "corriges": cn, "remove_pages": groups["remove"], "dedupe_pages": groups["dedupe"]}, ensure_ascii=False))
             for f in groups["pages"] + groups["corriges"]:
                 z.write(f, os.path.basename(f))
         print(f"{out} : ajout de {len(names)} page(s), {len(cn)} corrigé(s) et {len(add)} carte(s) au cours « {k} »")
