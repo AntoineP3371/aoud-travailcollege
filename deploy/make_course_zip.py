@@ -2,7 +2,10 @@
 """Fabrique le zip d'un cours, à importer depuis le site (éditeur, « Importer un cours (zip) »).
 
 Usage :
-  make_course_zip.py cours.json SORTIE.zip [--pages p1.jpg p2.jpg ...] [--pdf exercices.pdf] [--corriges c1.jpg c2.jpg ...]
+  make_course_zip.py cours.json SORTIE.zip [--pages p1.jpg p2.jpg ...] [--pdf exercices.pdf] [--corriges c1.jpg c2.jpg ...] [--merge]
+
+Avec --merge : le zip AJOUTE seulement les pages données (--pages) au cours existant de même clé
+(rien d'autre n'est modifié). cours.json n'a alors besoin que de course.key.
 
 cours.json :
   { "subject": {"key": "svt", "name": "SVT", "color": "#6b3fa0"},
@@ -19,15 +22,28 @@ def main():
     if len(a) < 2:
         sys.exit(__doc__)
     src, out = a[0], a[1]
-    groups, cur = {"pages": [], "pdf": [], "corriges": []}, None
+    groups, cur, merge = {"pages": [], "pdf": [], "corriges": []}, None, False
     for x in a[2:]:
-        if x in ("--pages", "--pdf", "--corriges"):
+        if x == "--merge":
+            merge = True
+        elif x in ("--pages", "--pdf", "--corriges"):
             cur = x[2:]
         elif cur:
             groups[cur].append(x)
         else:
             sys.exit("Argument inattendu : " + x)
     meta = json.load(open(src, encoding="utf-8"))
+    if merge:
+        k = meta["course"]["key"]
+        if not re.fullmatch(r"[a-z0-9]{1,24}", k) or not groups["pages"]:
+            sys.exit("--merge : il faut course.key valide et au moins une page (--pages).")
+        names = [os.path.basename(f) for f in groups["pages"]]
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
+            z.writestr("cours.json", json.dumps({"format": 1, "merge": True, "course": {"key": k}, "pages": names}, ensure_ascii=False))
+            for f in groups["pages"]:
+                z.write(f, os.path.basename(f))
+        print(f"{out} : ajout de {len(names)} page(s) au cours « {k} »")
+        return
     c, s = meta["course"], meta["subject"]
     for k in (c["key"], s["key"]):
         if not re.fullmatch(r"[a-z0-9]{1,24}", k):

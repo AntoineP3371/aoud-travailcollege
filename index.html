@@ -257,6 +257,12 @@ h1 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 46px; 
 .ed-bar strong { margin-right: auto; color: var(--ink); }
 #ed-msg { font-size: 14px; color: var(--muted); }
 .ed-body { flex: 1; overflow: auto; padding: 14px 16px 60px; max-width: 860px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+.ed-danger { margin-top: 28px; border: 2px solid var(--bad); border-radius: 10px; padding: 4px 14px 14px; background: var(--bad-bg); }
+.ed-danger h3 { color: var(--bad); }
+.ink-b.bad { border-color: var(--bad); color: var(--bad); }
+.ink-b.bad.solid { background: var(--bad); color: var(--btn-fg); }
+.edd-q { margin: 10px 0; font-weight: 700; color: var(--fg); }
+.ed-danger .row { display: flex; flex-wrap: wrap; gap: 10px; }
 .ed-body h3 { margin: 18px 0 6px; color: var(--ink); display: flex; gap: 10px; align-items: center; justify-content: space-between; }
 .ed label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; color: var(--muted); margin: 8px 0; }
 .ed input, .ed textarea, .ed select { font: inherit; font-size: 16px; font-weight: 400; color: var(--fg); background: var(--card); border: 1.5px solid var(--border); border-radius: 8px; padding: 8px 10px; min-height: 40px; width: 100%; box-sizing: border-box; }
@@ -489,6 +495,15 @@ h1 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 46px; 
     <h3>Cartes <button type="button" class="ink-b" id="ed-add">+ Ajouter une carte</button></h3>
     <p class="ed-help">La première réponse est la bonne : l'application mélange l'ordre à l'affichage. Gras : &lt;b&gt;mot&lt;/b&gt;.</p>
     <div id="ed-cards"></div>
+    <section class="ed-danger" id="ed-danger" aria-labelledby="edd-title">
+      <h3 id="edd-title">Supprimer ce cours</h3>
+      <p class="ed-help">Supprime le cours, ses cartes, sa feuille d'exercices, son PDF et ses corrigés. Les travaux déjà écrits au Pencil ne sont pas effacés du serveur. Cette action est définitive.</p>
+      <button type="button" class="ink-b bad" id="edd-ask">🗑 Supprimer ce cours…</button>
+      <div id="edd-confirm" hidden>
+        <p id="edd-q" class="edd-q"></p>
+        <div class="row"><button type="button" class="ink-b bad solid" id="edd-yes">Oui, supprimer définitivement</button><button type="button" class="ink-b" id="edd-no">Annuler</button></div>
+      </div>
+    </section>
   </div>
 </div>
 
@@ -2160,7 +2175,7 @@ function openEditor() {
   $("#ed-title").textContent = "Modifier : " + (c.short || c.title);
   $("#ed-label").value = c.label || ""; $("#ed-ttl").value = c.title || ""; $("#ed-eyebrow").value = c.eyebrow || "";
   $("#ed-sub").value = c.sub || ""; $("#ed-exo").value = c.exo || ""; $("#ed-pos").value = c.position == null ? 1 : c.position;
-  $("#ed-new").hidden = true; edMsg("");
+  $("#ed-new").hidden = true; edMsg(""); eddReset(); $("#edd-yes").disabled = false;
   edRender(false);
   $("#ed").hidden = false;
   $(".ed-body").scrollTop = 0;
@@ -2243,7 +2258,7 @@ function apiForm(method, path, form) {
 }
 function edImport(file) {
   var T = net.parentToken; if (!T || !file) return;
-  var meta, files, key, existing;
+  var meta, files, key, existing, merged = false;
   edMsg("Lecture du fichier…");
   file.arrayBuffer().then(zipRead).then(function (f) {
     files = f;
@@ -2251,6 +2266,16 @@ function edImport(file) {
     meta = JSON.parse(new TextDecoder().decode(f["cours.json"]));
     var c = meta.course || {}, s = meta.subject || {};
     key = c.key;
+    if (meta.merge) {   /* mode « ajout » : seules les pages sont ajoutées au cours existant, rien d'autre n'est modifié */
+      if (!/^[a-z0-9]{1,24}$/.test(key || "") || !(meta.pages || []).length) throw new Error("Fichier de cours invalide.");
+      (meta.pages || []).forEach(function (n) { if (!f[n]) throw new Error("Fichier manquant dans le zip : " + n); });
+      existing = SUBJECTS[key] && SUBJECTS[key].id ? SUBJECTS[key] : null;
+      if (!existing) throw new Error("Le cours « " + key + " » n'existe pas : impossible d'y ajouter des pages.");
+      edMsg("Ajout des pages…");
+      var fm = new FormData();
+      meta.pages.forEach(function (n) { fm.append("pages+", new Blob([files[n]], { type: mimeOf(n) }), n); });
+      return apiForm("PATCH", "/api/collections/courses/records/" + existing.id, fm).then(function () { merged = true; });
+    }
     if (!/^[a-z0-9]{1,24}$/.test(key || "") || !/^[a-z0-9]{1,24}$/.test(s.key || "") || !Array.isArray(c.cards)) throw new Error("Fichier de cours invalide.");
     c.cards.forEach(function (x, i) {
       if (!x || !x.q || !x.e || !Array.isArray(x.o) || x.o.length !== 4 || x.o.some(function (o) { return !o; })) throw new Error("Carte " + (i + 1) + " invalide.");
@@ -2262,6 +2287,7 @@ function edImport(file) {
     var have = CATSUB.some(function (x) { return x.key === s.key; });
     return have ? null : api("POST", "/api/collections/subjects/records", { key: s.key, name: s.name || s.key, color: s.color || "#0b6e8a", position: CATSUB.length + 1 }, T);
   }).then(function () {
+    if (merged) return;
     var c = meta.course, fd = new FormData();
     ["label", "eyebrow", "title", "sub", "exo", "file_name"].forEach(function (k) { fd.append(k, c[k] || ""); });
     fd.append("cards", JSON.stringify(c.cards));
@@ -2276,7 +2302,7 @@ function edImport(file) {
     edMsg("Envoi du cours…");
     return existing ? apiForm("PATCH", "/api/collections/courses/records/" + existing.id, fd) : apiForm("POST", "/api/collections/courses/records", fd);
   }).then(function () {
-    var list = meta.corriges || [], chain = Promise.resolve();
+    var list = merged ? [] : (meta.corriges || []), chain = Promise.resolve();
     list.forEach(function (n, i) {
       chain = chain.then(function () {
         edMsg("Corrigé " + (i + 1) + "/" + list.length + "…");
@@ -2291,7 +2317,7 @@ function edImport(file) {
     });
     return chain;
   }).then(function () { return reloadCatalog(); }).then(function () {
-    var wasOpen = !$("#ed").hidden; setSubject(key); if (wasOpen) openEditor(); edMsg("Cours importé : " + (meta.course.label || key) + ".");
+    var wasOpen = !$("#ed").hidden; setSubject(key); if (wasOpen) openEditor(); edMsg(merged ? "Pages ajoutées au cours « " + (existing.label || key) + " »." : "Cours importé : " + (meta.course.label || key) + ".");
   }, function (er) {
     if (er && (er.status === 401 || er.status === 403)) { net.parentToken = ""; refreshEdit(); edMsg("Session parent expirée : ferme l'éditeur et saisis de nouveau le code."); }
     else edMsg(er && er.message && !/^http|^zip/.test(er.message) ? er.message : "Échec de l'import (fichier ou serveur).");
@@ -2300,6 +2326,32 @@ function edImport(file) {
 $("#ed-import").addEventListener("click", function () { $("#ed-zip").click(); });
 $("#ed-zip").addEventListener("change", function () { var f = this.files && this.files[0]; this.value = ""; edImport(f); });
 $("#ed-close").addEventListener("click", function () { $("#ed").hidden = true; });
+/* ---------- Suppression d'un cours (parent) ---------- */
+function eddReset() { $("#edd-confirm").hidden = true; $("#edd-ask").hidden = false; }
+$("#edd-ask").addEventListener("click", function () {
+  var c = ed.course; if (!c || !c.id) return;
+  $("#edd-q").textContent = "Supprimer définitivement « " + (c.label || c.title || c.key) + " » (" + (c.cards || []).length + " carte" + ((c.cards || []).length > 1 ? "s" : "") + ", feuille, PDF et corrigés) ?";
+  $("#edd-ask").hidden = true; $("#edd-confirm").hidden = false;
+});
+$("#edd-no").addEventListener("click", eddReset);
+$("#edd-yes").addEventListener("click", function () {
+  var c = ed.course; if (!c || !c.id || !net.parentToken) return;
+  var name = c.label || c.title || c.key, T = net.parentToken;
+  $("#edd-yes").disabled = true; edMsg("Suppression…");
+  api("GET", "/api/collections/corriges/records?perPage=200&fields=id&filter=" + q('sub="' + c.key + '"'), undefined, T).then(function (d) {
+    return Promise.all((d.items || []).map(function (o) { return api("DELETE", "/api/collections/corriges/records/" + o.id, undefined, T); }));
+  }).then(function () {
+    return api("DELETE", "/api/collections/courses/records/" + c.id, undefined, T);
+  }).then(function () {
+    try { localStorage.removeItem("best-" + c.key); } catch (e) {}
+    $("#ed").hidden = true; eddReset(); $("#edd-yes").disabled = false;
+    return reloadCatalog().then(function () { showSom(); edMsg("Cours supprimé : " + name + "."); });
+  }, function (er) {
+    $("#edd-yes").disabled = false;
+    if (er && (er.status === 401 || er.status === 403)) { net.parentToken = ""; refreshEdit(); edMsg("Session parent expirée : ferme l'éditeur et saisis de nouveau le code."); }
+    else edMsg("Échec de la suppression (serveur injoignable ?).");
+  });
+});
 $("#ed-save").addEventListener("click", edSave);
 $("#ed-newbtn").addEventListener("click", edNewOpen);
 $("#edn-cancel").addEventListener("click", function () { $("#ed-new").hidden = true; });

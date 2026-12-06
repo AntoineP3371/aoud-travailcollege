@@ -353,3 +353,8 @@ Huit jeux, regroupés sous « Écrire et raisonner » sur l'accueil (vignette �
 - Sélecteur **Mer** sur l'accueil : Auto (suit le rang : calme jusqu'à Matelot, agitée de Gabier à Second, tempête dès Capitaine), ou Mer calme / agitée / Tempête au choix. Plus la mer est forte : plus de questions, minuteurs plus courts, grilles plus grandes, suites plus longues, moins de vies, plus de phrases à la chasse à l'erreur.
 - Points : tout est regroupé dans l'objet `PTS` en haut du script de `defis/index.html` (5 Berries par bonne réponse, +10 parfait, +15 séance et défi du jour, +8 parent, +15 traversée, plafond d'échauffement 20 par jour).
 - Rangs : après Amiral de la flotte viennent Commodore (3 500), Seigneur des mers (5 000), Maître des océans (7 500), Gardien des Sept Mers (10 000), Légende vivante (15 000), Roi des pirates (20 000), puis une étoile de plus tous les 5 000 Berries.
+
+## Supprimer un cours / ajouter des pages à un cours
+
+- **Supprimer** : Espace parent → ouvrir le cours → « ✎ Modifier ce cours » → tout en bas « 🗑 Supprimer ce cours… » (confirmation demandée). Le cours, ses corrigés et sa feuille sont supprimés ; réservé au parent.
+- **Ajouter des pages sans toucher au reste** : `make_course_zip.py cours.json SORTIE.zip --merge --pages p1.jpg` (`cours.json` = `{"course":{"key":"grandeurs"}}`). L'import du zip ajoute les pages au cours de même clé (cartes, titre, corrigés inchangés). Sans `merge`, un zip de cours remplace le cours existant.
