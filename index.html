@@ -2258,7 +2258,7 @@ function apiForm(method, path, form) {
 }
 function edImport(file) {
   var T = net.parentToken; if (!T || !file) return;
-  var meta, files, key, existing, merged = false, addC = [], addN = 0, basePages = 0;
+  var meta, files, key, existing, merged = false, addC = [], addN = 0, basePages = 0, rmIdx = [];
   edMsg("Lecture du fichier…");
   file.arrayBuffer().then(zipRead).then(function (f) {
     files = f;
@@ -2276,8 +2276,13 @@ function edImport(file) {
       if ((meta.corriges || []).length > (meta.pages || []).length) throw new Error("Plus de corrigés que de pages ajoutées.");
       existing = SUBJECTS[key] && SUBJECTS[key].id ? SUBJECTS[key] : null;
       if (!existing) throw new Error("Le cours « " + key + " » n'existe pas : impossible d'y ajouter des pages.");
-      basePages = (existing.pages || []).length; edMsg("Ajout au cours…");
+      var nz = function (x) { return x.replace(/\.[^.]+$/, "").replace(/[^a-z0-9]/gi, "").toLowerCase(); };
+      (meta.remove_pages || []).forEach(function (nm) {   /* retire une page existante (nom d'origine du fichier) */
+        (existing.pages || []).forEach(function (sn, i) { sn = sn.replace(/^.*\//, ""); if (rmIdx.indexOf(i) < 0 && nz(sn.replace(/_[A-Za-z0-9]{10}(\.[^.]+)$/, "$1")) === nz(nm)) rmIdx.push(i); });
+      });
+      basePages = (existing.pages || []).length - rmIdx.length; edMsg("Ajout au cours…");
       var fm = new FormData();
+      rmIdx.forEach(function (i) { fm.append("pages-", existing.pages[i].replace(/^.*\//, "")); });
       (meta.pages || []).forEach(function (n) { fm.append("pages+", new Blob([files[n]], { type: mimeOf(n) }), n); });
       var have = {}; (existing.cards || []).forEach(function (x) { have[x.q] = 1; });
       var fresh = addC.filter(function (x) { return !have[x.q]; });
@@ -2311,6 +2316,17 @@ function edImport(file) {
     return existing ? apiForm("PATCH", "/api/collections/courses/records/" + existing.id, fd) : apiForm("POST", "/api/collections/courses/records", fd);
   }).then(function () {
     var list = meta.corriges || [], off = merged ? basePages : 0, chain = Promise.resolve();
+    if (merged && rmIdx.length) chain = chain.then(function () {   /* supprime les corrigés des pages retirées, renumérote les suivants */
+      return api("GET", "/api/collections/corriges/records?perPage=200&sort=page&filter=" + q('sub="' + key + '"'), undefined, T);
+    }).then(function (d) {
+      return (d.items || []).reduce(function (p, o) {
+        return p.then(function () {
+          if (rmIdx.indexOf(o.page - 1) >= 0) return api("DELETE", "/api/collections/corriges/records/" + o.id, undefined, T);
+          var np = o.page - rmIdx.filter(function (i) { return i + 1 < o.page; }).length;
+          return np === o.page ? null : api("PATCH", "/api/collections/corriges/records/" + o.id, { page: np }, T);
+        });
+      }, Promise.resolve());
+    });
     list.forEach(function (n, i) {
       chain = chain.then(function () {
         edMsg("Corrigé " + (i + 1) + "/" + list.length + "…");
@@ -2325,7 +2341,7 @@ function edImport(file) {
     });
     return chain;
   }).then(function () { return reloadCatalog(); }).then(function () {
-    var wasOpen = !$("#ed").hidden; setSubject(key); if (wasOpen) openEditor(); edMsg(merged ? "Ajout effectué au cours « " + (existing.label || key) + " » (pages : " + (meta.pages || []).length + ", corrigés : " + (meta.corriges || []).length + ", cartes : " + addN + ")." : "Cours importé : " + (meta.course.label || key) + ".");
+    var wasOpen = !$("#ed").hidden; setSubject(key); if (wasOpen) openEditor(); edMsg(merged ? "Ajout effectué au cours « " + (existing.label || key) + " » (pages retirées : " + rmIdx.length + ", pages : " + (meta.pages || []).length + ", corrigés : " + (meta.corriges || []).length + ", cartes : " + addN + ")." : "Cours importé : " + (meta.course.label || key) + ".");
   }, function (er) {
     if (er && (er.status === 401 || er.status === 403)) { net.parentToken = ""; refreshEdit(); edMsg("Session parent expirée : ferme l'éditeur et saisis de nouveau le code."); }
     else edMsg(er && er.message && !/^http|^zip/.test(er.message) ? er.message : "Échec de l'import (fichier ou serveur).");
